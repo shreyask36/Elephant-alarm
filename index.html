@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Elephant alarm</title>
+<style>
+:root{--bg:#eef1e8;--ink:#1d2a1f}
+@media (prefers-color-scheme:dark){:root{color-scheme:dark;--bg:#142018;--ink:#e4ebdc}}
+body{margin:0;padding:16px;background:var(--bg);color:var(--ink);font:18px system-ui,sans-serif;text-align:center}
+button{font:inherit;padding:14px 28px}
+video{width:100%;max-width:600px;margin-top:12px}
+</style>
+</head>
+<body>
+<button id="start">Start watching</button>
+<p id="status">Turn your volume up first.</p>
+<video id="video" playsinline muted></video>
+<script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4.22.0/dist/tf.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@tensorflow-models/coco-ssd@2.2.3/dist/coco-ssd.min.js"></script>
+<script>
+const start=document.getElementById('start'),status=document.getElementById('status'),video=document.getElementById('video');
+let audio,hits=0,last=0;
+function beep(){
+  const o=audio.createOscillator();
+  o.type='square';o.frequency.value=900;
+  o.connect(audio.destination);o.start();o.stop(audio.currentTime+.6);
+}
+start.onclick=async()=>{
+  start.disabled=true;
+  try{
+    audio=new (window.AudioContext||window.webkitAudioContext)();
+    beep();
+    status.textContent='Loading…';
+    video.srcObject=await navigator.mediaDevices.getUserMedia({video:{facingMode:'environment'},audio:false});
+    await video.play();
+    const model=await cocoSsd.load();
+    try{await navigator.wakeLock.request('screen')}catch(e){}
+    status.textContent='Watching…';
+    async function look(){
+      const found=await model.detect(video);
+      const e=found.find(f=>f.class==='elephant'&&f.score>0.5);
+      hits=e?hits+1:0;
+      if(hits>=3&&Date.now()-last>3000){beep();last=Date.now()}
+      status.textContent=hits>=3?'ELEPHANT!':'Watching…';
+      setTimeout(look,200);
+    }
+    look();
+  }catch(e){
+    status.textContent='Could not start: '+e.message;
+    start.disabled=false;
+  }
+};
+</script>
+</body>
+</html>
